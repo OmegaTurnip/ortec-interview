@@ -87,30 +87,36 @@ public final class TaskList implements Runnable {
                 break;
         }
     }
-
     private void viewByDeadline() {
-        Map<LocalDate, List<Task>> deadlineGroups = new TreeMap<>();
-        List<Task> noDeadlines = new ArrayList<>();
+        Map<LocalDate, Map<String, List<Task>>> deadlineMaps = new TreeMap<>();
+        Map<String, List<Task>> noDeadlines = new TreeMap<>(); // We use Treemap to sort projects by alphabetical order for easier testing
         for (Map.Entry<String, List<Task>> project : tasks.entrySet()) {
             for (Task task : project.getValue()) {
                 task.getDeadline().ifPresentOrElse(
-                        deadline -> deadlineGroups.computeIfAbsent(deadline, k -> new ArrayList<>()).add(task),
-                        () -> noDeadlines.add(task)
+                        deadline -> deadlineMaps.computeIfAbsent(deadline, k -> new TreeMap<>())
+                                .computeIfAbsent(project.getKey(), k -> new ArrayList<>()).add(task),
+                        () -> noDeadlines.computeIfAbsent(project.getKey(), k -> new ArrayList<>()).add(task)
                 );
             }
         }
 
-        for (Map.Entry<LocalDate, List<Task>> deadlineGroup : deadlineGroups.entrySet()) {
+        for (Map.Entry<LocalDate, Map<String, List<Task>>> deadlineGroup : deadlineMaps.entrySet()) {
             LocalDate deadline = deadlineGroup.getKey();
-            List<Task> deadlineTasks = deadlineGroup.getValue();
+            Map<String, List<Task>> deadlineTasks = deadlineGroup.getValue();
             out.println(deadline.format(DATE_FORMAT) + ":");
-            for (Task task : deadlineTasks) {
-                out.printf("    [%c] %d: %s%n", (task.isDone() ? 'x' : ' '), task.getId(), task.getDescription());
+            for (Map.Entry<String, List<Task>> project : deadlineTasks.entrySet()) {
+                out.printf("    %s:%n", project.getKey());
+                for (Task task : project.getValue()) {
+                    out.printf("        [%c] %d: %s%n", (task.isDone() ? 'x' : ' '), task.getId(), task.getDescription());
+                }
             }
         }
         if (!noDeadlines.isEmpty()) out.println("No deadline:");
-        for (Task task : noDeadlines) {
-            out.printf("    [%c] %d: %s%n", (task.isDone() ? 'x' : ' '), task.getId(), task.getDescription());
+        for (Map.Entry<String, List<Task>> project : noDeadlines.entrySet()) {
+            out.printf("    %s:%n", project.getKey());
+            for (Task task : project.getValue()) {
+                out.printf("        [%c] %d: %s%n", (task.isDone() ? 'x' : ' '), task.getId(), task.getDescription());
+            }
         }
     }
 

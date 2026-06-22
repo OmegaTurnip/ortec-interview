@@ -154,27 +154,39 @@ public final class ApplicationTest {
     @Test
     void viewByDeadlineWorks() throws IOException{
         execute("add project secrets");
+        execute("add project vacation");
+
         execute("add task secrets SecretOne");
         execute("add task secrets SecretTwo");
+
         execute("deadline 1 23-11-2023");
         execute("view-by-deadline");
         readLines(
                 "23-11-2023:",
-                "    [ ] 1: SecretOne",
+                "    secrets:",
+                "        [ ] 1: SecretOne",
                 "No deadline:",
-                "    [ ] 2: SecretTwo"
+                "    secrets:",
+                "        [ ] 2: SecretTwo"
         );
-        execute("add project vacation");
+
         execute("add task vacation go to the beach");
+        execute("add task vacation go surfing");
         execute("deadline 3 21-11-2023");
+        execute("deadline 4 23-11-2023");
         execute("view-by-deadline");
         readLines(
                 "21-11-2023:",
-                "    [ ] 3: go to the beach",
+                "    vacation:",
+                "        [ ] 3: go to the beach",
                 "23-11-2023:",
-                "    [ ] 1: SecretOne",
+                "    secrets:",
+                "        [ ] 1: SecretOne",
+                "    vacation:",
+                "        [ ] 4: go surfing",
                 "No deadline:",
-                "    [ ] 2: SecretTwo"
+                "    secrets:",
+                "        [ ] 2: SecretTwo"
         );
         execute("quit");
     }
