@@ -4,6 +4,7 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -15,6 +16,8 @@ public final class TaskList implements Runnable {
     private static final DateTimeFormatter DATE_FORMAT =
             DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
+    private final Clock clock;
+
     private final Map<String, List<Task>> tasks = new LinkedHashMap<>();
     private final BufferedReader in;
     private final PrintWriter out;
@@ -24,12 +27,13 @@ public final class TaskList implements Runnable {
     public static void startConsole() {
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
         PrintWriter out = new PrintWriter(System.out);
-        new TaskList(in, out).run();
+        new TaskList(in, out, Clock.systemDefaultZone()).run();
     }
 
-    public TaskList(BufferedReader reader, PrintWriter writer) {
+    public TaskList(BufferedReader reader, PrintWriter writer, Clock clock) {
         this.in = reader;
         this.out = writer;
+        this.clock = clock;
     }
 
     public void run() {
@@ -72,9 +76,29 @@ public final class TaskList implements Runnable {
             case "deadline":
                 deadline(commandRest[1]);
                 break;
+            case "today":
+                today();
+                break;
             default:
                 error(command);
                 break;
+        }
+    }
+
+    private void today() {
+        LocalDate today = LocalDate.now(clock);
+        for (Map.Entry<String, List<Task>> project : tasks.entrySet()) {
+            boolean projectHasDeadlineToday = false;
+            for (Task task : project.getValue()) {
+                if (today.equals(task.getDeadline().orElse(null)))  {
+                    if (!projectHasDeadlineToday) {
+                        projectHasDeadlineToday = true;
+                        out.println(project.getKey());
+                    }
+                    out.printf("    [%c] %d: %s%n", (task.isDone() ? 'x' : ' '), task.getId(), task.getDescription());
+                }
+            }
+            if (projectHasDeadlineToday) out.println();
         }
     }
 
@@ -162,6 +186,7 @@ public final class TaskList implements Runnable {
     private void help() {
         out.println("Commands:");
         out.println("  show");
+        out.println("  today");
         out.println("  add project <project name>");
         out.println("  add task <project name> <task description>");
         out.println("  check <task ID>");

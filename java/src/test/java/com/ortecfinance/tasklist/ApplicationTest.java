@@ -3,6 +3,9 @@ package com.ortecfinance.tasklist;
 import org.junit.jupiter.api.*;
 
 import java.io.*;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
 
 import static java.lang.System.lineSeparator;
 import static org.hamcrest.MatcherAssert.assertThat;
@@ -21,7 +24,11 @@ public final class ApplicationTest {
     public ApplicationTest() throws IOException {
         BufferedReader in = new BufferedReader(new InputStreamReader(new PipedInputStream(inStream)));
         PrintWriter out = new PrintWriter(new PipedOutputStream(outStream), true);
-        TaskList taskList = new TaskList(in, out);
+        Clock fixedClock = Clock.fixed(
+                Instant.parse("2024-11-25T10:15:30Z"),
+                ZoneId.systemDefault()
+        );
+        TaskList taskList = new TaskList(in, out, fixedClock);
         applicationThread = new Thread(taskList);
     }
 
@@ -101,6 +108,42 @@ public final class ApplicationTest {
         execute("deadline 1 abcd");
         readLines("Cannot parse date: abcd");
         execute("quit");
+    }
+
+    @Test
+    void today_works() throws IOException {
+        execute("add project secrets");
+        execute("add task secrets Eat more donuts.");
+        execute("add task secrets Destroy all humans.");
+
+        execute("add project training");
+        execute("add task training Four Elements of Simple Design");
+        execute("add task training SOLID");
+
+        execute("add project dontInclude");
+        execute("add task dontInclude ignoreThisTask");
+        execute("add task dontInclude taskWithNoDeadline");
+
+        execute("deadline 1 25-11-2024");
+        execute("deadline 2 25-11-2025");
+
+        execute("deadline 3 25-12-2024");
+        execute("deadline 4 25-11-2024");
+
+        execute("deadline 5 23-11-2024");
+
+        execute("today");
+
+        readLines(
+                "secrets",
+                "    [ ] 1: Eat more donuts.",
+                "",
+                "training",
+                "    [ ] 4: SOLID",
+                ""
+        );
+        execute("quit");
+
     }
 
     private void execute(String command) throws IOException {
