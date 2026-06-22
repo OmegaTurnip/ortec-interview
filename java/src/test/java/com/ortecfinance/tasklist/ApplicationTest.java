@@ -151,6 +151,34 @@ public final class ApplicationTest {
         write(command);
     }
 
+    @Test
+    void viewByDeadlineWorks() throws IOException{
+        execute("add project secrets");
+        execute("add task secrets SecretOne");
+        execute("add task secrets SecretTwo");
+        execute("deadline 1 23-11-2023");
+        execute("view-by-deadline");
+        readLines(
+                "23-11-2023:",
+                "    [ ] 1: SecretOne",
+                "No deadline:",
+                "    [ ] 2: SecretTwo"
+        );
+        execute("add project vacation");
+        execute("add task vacation go to the beach");
+        execute("deadline 3 21-11-2023");
+        execute("view-by-deadline");
+        readLines(
+                "21-11-2023:",
+                "    [ ] 3: go to the beach",
+                "23-11-2023:",
+                "    [ ] 1: SecretOne",
+                "No deadline:",
+                "    [ ] 2: SecretTwo"
+        );
+        execute("quit");
+    }
+
     private void read(String expectedOutput) throws IOException {
         int length = expectedOutput.length();
         char[] buffer = new char[length];

@@ -79,9 +79,38 @@ public final class TaskList implements Runnable {
             case "today":
                 today();
                 break;
+            case "view-by-deadline":
+                viewByDeadline();
+                break;
             default:
                 error(command);
                 break;
+        }
+    }
+
+    private void viewByDeadline() {
+        Map<LocalDate, List<Task>> deadlineGroups = new TreeMap<>();
+        List<Task> noDeadlines = new ArrayList<>();
+        for (Map.Entry<String, List<Task>> project : tasks.entrySet()) {
+            for (Task task : project.getValue()) {
+                task.getDeadline().ifPresentOrElse(
+                        deadline -> deadlineGroups.computeIfAbsent(deadline, k -> new ArrayList<>()).add(task),
+                        () -> noDeadlines.add(task)
+                );
+            }
+        }
+
+        for (Map.Entry<LocalDate, List<Task>> deadlineGroup : deadlineGroups.entrySet()) {
+            LocalDate deadline = deadlineGroup.getKey();
+            List<Task> deadlineTasks = deadlineGroup.getValue();
+            out.println(deadline.format(DATE_FORMAT) + ":");
+            for (Task task : deadlineTasks) {
+                out.printf("    [%c] %d: %s%n", (task.isDone() ? 'x' : ' '), task.getId(), task.getDescription());
+            }
+        }
+        if (!noDeadlines.isEmpty()) out.println("No deadline:");
+        for (Task task : noDeadlines) {
+            out.printf("    [%c] %d: %s%n", (task.isDone() ? 'x' : ' '), task.getId(), task.getDescription());
         }
     }
 
@@ -114,8 +143,7 @@ public final class TaskList implements Runnable {
                         out.println();
                     });
         } catch (DateTimeParseException e) {
-            out.printf("Cannot parse date: %s", e.getParsedString());
-            out.println();
+            out.printf("Cannot parse date: %s%n", e.getParsedString());
         }
 
     }
@@ -187,6 +215,7 @@ public final class TaskList implements Runnable {
         out.println("Commands:");
         out.println("  show");
         out.println("  today");
+        out.println("  view-by-deadline");
         out.println("  add project <project name>");
         out.println("  add task <project name> <task description>");
         out.println("  check <task ID>");
