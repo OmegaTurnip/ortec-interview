@@ -94,6 +94,15 @@ public final class ApplicationTest {
         execute("quit");
     }
 
+    @Test
+    void deadline_checks_parsing() throws IOException {
+        execute("add project secrets");
+        execute("add task secrets Eat more donuts.");
+        execute("deadline 1 abcd");
+        readLines("Cannot parse date: abcd");
+        execute("quit");
+    }
+
     private void execute(String command) throws IOException {
         read(PROMPT);
         write(command);

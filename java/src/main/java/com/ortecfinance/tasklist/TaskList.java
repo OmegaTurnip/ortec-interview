@@ -4,13 +4,16 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintWriter;
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Map;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
+import java.util.*;
 
 public final class TaskList implements Runnable {
     private static final String QUIT = "quit";
+
+    private static final DateTimeFormatter DATE_FORMAT =
+            DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
     private final Map<String, List<Task>> tasks = new LinkedHashMap<>();
     private final BufferedReader in;
@@ -66,10 +69,31 @@ public final class TaskList implements Runnable {
             case "help":
                 help();
                 break;
+            case "deadline":
+                deadline(commandRest[1]);
+                break;
             default:
                 error(command);
                 break;
         }
+    }
+
+    private void deadline(String commandLine) {
+        String[] subcommandRest = commandLine.split(" ", 2);
+        String idString = subcommandRest[0];
+        String date = subcommandRest[1];
+        try {
+            LocalDate deadline = LocalDate.parse(date, DATE_FORMAT);
+            getTask(idString).ifPresentOrElse(task -> task.setDeadline(deadline),
+                    () -> {
+                        out.printf("Could not find a task with an ID of %s.", idString);
+                        out.println();
+                    });
+        } catch (DateTimeParseException e) {
+            out.printf("Cannot parse date: %s", e.getParsedString());
+            out.println();
+        }
+
     }
 
     private void show() {
@@ -116,17 +140,23 @@ public final class TaskList implements Runnable {
     }
 
     private void setDone(String idString, boolean done) {
+        getTask(idString).ifPresentOrElse(task -> task.setDone(done),
+                () -> {
+                    out.printf("Could not find a task with an ID of %s.", idString);
+                    out.println();
+                });
+    }
+
+    private Optional<Task> getTask(String idString) {
         int id = Integer.parseInt(idString);
         for (Map.Entry<String, List<Task>> project : tasks.entrySet()) {
             for (Task task : project.getValue()) {
                 if (task.getId() == id) {
-                    task.setDone(done);
-                    return;
+                    return Optional.of(task);
                 }
             }
         }
-        out.printf("Could not find a task with an ID of %d.", id);
-        out.println();
+        return Optional.empty();
     }
 
     private void help() {
@@ -136,6 +166,7 @@ public final class TaskList implements Runnable {
         out.println("  add task <project name> <task description>");
         out.println("  check <task ID>");
         out.println("  uncheck <task ID>");
+        out.println("  deadline <ID> <date>");
         out.println();
     }
 
