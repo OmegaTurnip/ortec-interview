@@ -5,9 +5,7 @@ import com.ortecfinance.tasklist.dto.TaskView;
 
 import java.io.BufferedReader;
 import java.io.IOException;
-import java.io.InputStreamReader;
 import java.io.PrintWriter;
-import java.time.Clock;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
@@ -23,12 +21,6 @@ public final class TaskList implements Runnable {
 
     private final BufferedReader in;
     private final PrintWriter out;
-
-    public static void startConsole() {
-        BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
-        PrintWriter out = new PrintWriter(System.out);
-        new TaskList(in, out, new TaskService(Clock.systemDefaultZone())).run();
-    }
 
     public TaskList(BufferedReader reader, PrintWriter writer, TaskService taskService) {
         this.in = reader;
