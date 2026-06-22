@@ -28,7 +28,7 @@ public final class ApplicationTest {
                 Instant.parse("2024-11-25T10:15:30Z"),
                 ZoneId.systemDefault()
         );
-        TaskList taskList = new TaskList(in, out, fixedClock);
+        TaskList taskList = new TaskList(in, out, new TaskService(fixedClock));
         applicationThread = new Thread(taskList);
     }
 

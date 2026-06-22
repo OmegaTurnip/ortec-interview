@@ -1,5 +1,8 @@
 package com.ortecfinance.tasklist;
 
+import com.ortecfinance.tasklist.dto.DeadlineByProject;
+import com.ortecfinance.tasklist.dto.TaskView;
+
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -13,27 +16,24 @@ import java.util.*;
 public final class TaskList implements Runnable {
     private static final String QUIT = "quit";
 
+    private final TaskService taskService;
+
     private static final DateTimeFormatter DATE_FORMAT =
             DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
-    private final Clock clock;
-
-    private final Map<String, List<Task>> tasks = new LinkedHashMap<>();
     private final BufferedReader in;
     private final PrintWriter out;
-
-    private long lastId = 0;
 
     public static void startConsole() {
         BufferedReader in = new BufferedReader(new InputStreamReader(System.in));
         PrintWriter out = new PrintWriter(System.out);
-        new TaskList(in, out, Clock.systemDefaultZone()).run();
+        new TaskList(in, out, new TaskService(Clock.systemDefaultZone())).run();
     }
 
-    public TaskList(BufferedReader reader, PrintWriter writer, Clock clock) {
+    public TaskList(BufferedReader reader, PrintWriter writer, TaskService taskService) {
         this.in = reader;
         this.out = writer;
-        this.clock = clock;
+        this.taskService = taskService;
     }
 
     public void run() {
@@ -88,52 +88,35 @@ public final class TaskList implements Runnable {
         }
     }
     private void viewByDeadline() {
-        Map<LocalDate, Map<String, List<Task>>> deadlineMaps = new TreeMap<>();
-        Map<String, List<Task>> noDeadlines = new TreeMap<>(); // We use Treemap to sort projects by alphabetical order for easier testing
-        for (Map.Entry<String, List<Task>> project : tasks.entrySet()) {
-            for (Task task : project.getValue()) {
-                task.getDeadline().ifPresentOrElse(
-                        deadline -> deadlineMaps.computeIfAbsent(deadline, k -> new TreeMap<>())
-                                .computeIfAbsent(project.getKey(), k -> new ArrayList<>()).add(task),
-                        () -> noDeadlines.computeIfAbsent(project.getKey(), k -> new ArrayList<>()).add(task)
-                );
-            }
-        }
-
-        for (Map.Entry<LocalDate, Map<String, List<Task>>> deadlineGroup : deadlineMaps.entrySet()) {
+        DeadlineByProject dbp = taskService.viewByDeadline();
+        for (Map.Entry<LocalDate, Map<String, List<TaskView>>> deadlineGroup : dbp.grouped().entrySet()) {
             LocalDate deadline = deadlineGroup.getKey();
-            Map<String, List<Task>> deadlineTasks = deadlineGroup.getValue();
+            Map<String, List<TaskView>> deadlineTasks = deadlineGroup.getValue();
             out.println(deadline.format(DATE_FORMAT) + ":");
-            for (Map.Entry<String, List<Task>> project : deadlineTasks.entrySet()) {
+            for (Map.Entry<String, List<TaskView>> project : deadlineTasks.entrySet()) {
                 out.printf("    %s:%n", project.getKey());
-                for (Task task : project.getValue()) {
-                    out.printf("        [%c] %d: %s%n", (task.isDone() ? 'x' : ' '), task.getId(), task.getDescription());
+                for (TaskView taskView : project.getValue()) {
+                    out.printf("        %s", taskViewString(taskView));
                 }
             }
         }
-        if (!noDeadlines.isEmpty()) out.println("No deadline:");
-        for (Map.Entry<String, List<Task>> project : noDeadlines.entrySet()) {
+        if (!dbp.noDeadline().isEmpty()) out.println("No deadline:");
+        for (Map.Entry<String, List<TaskView>> project : dbp.noDeadline().entrySet()) {
             out.printf("    %s:%n", project.getKey());
-            for (Task task : project.getValue()) {
-                out.printf("        [%c] %d: %s%n", (task.isDone() ? 'x' : ' '), task.getId(), task.getDescription());
+            for (TaskView taskView : project.getValue()) {
+                out.printf("        %s", taskViewString(taskView));
             }
         }
     }
 
     private void today() {
-        LocalDate today = LocalDate.now(clock);
-        for (Map.Entry<String, List<Task>> project : tasks.entrySet()) {
-            boolean projectHasDeadlineToday = false;
-            for (Task task : project.getValue()) {
-                if (today.equals(task.getDeadline().orElse(null)))  {
-                    if (!projectHasDeadlineToday) {
-                        projectHasDeadlineToday = true;
-                        out.println(project.getKey());
-                    }
-                    out.printf("    [%c] %d: %s%n", (task.isDone() ? 'x' : ' '), task.getId(), task.getDescription());
-                }
+        Map<String, List<TaskView>> viewMap = taskService.today();
+        for (Map.Entry<String, List<TaskView>> project : viewMap.entrySet()) {
+            out.println(project.getKey());
+            for (TaskView taskView : project.getValue()) {
+                out.printf("    %s", taskViewString(taskView));
             }
-            if (projectHasDeadlineToday) out.println();
+            out.println();
         }
     }
 
@@ -143,11 +126,10 @@ public final class TaskList implements Runnable {
         String date = subcommandRest[1];
         try {
             LocalDate deadline = LocalDate.parse(date, DATE_FORMAT);
-            getTask(idString).ifPresentOrElse(task -> task.setDeadline(deadline),
-                    () -> {
-                        out.printf("Could not find a task with an ID of %s.", idString);
-                        out.println();
-                    });
+            if (!taskService.deadline(idString, deadline)) {
+                out.printf("Could not find a task with an ID of %s.", idString);
+                out.println();
+            }
         } catch (DateTimeParseException e) {
             out.printf("Cannot parse date: %s%n", e.getParsedString());
         }
@@ -155,10 +137,10 @@ public final class TaskList implements Runnable {
     }
 
     private void show() {
-        for (Map.Entry<String, List<Task>> project : tasks.entrySet()) {
+        for (Map.Entry<String, List<TaskView>> project : taskService.show().entrySet()) {
             out.println(project.getKey());
-            for (Task task : project.getValue()) {
-                out.printf("    [%c] %d: %s%n", (task.isDone() ? 'x' : ' '), task.getId(), task.getDescription());
+            for (TaskView taskView : project.getValue()) {
+                out.printf("    %s", taskViewString(taskView));
             }
             out.println();
         }
@@ -176,45 +158,29 @@ public final class TaskList implements Runnable {
     }
 
     private void addProject(String name) {
-        tasks.put(name, new ArrayList<Task>());
+        taskService.addProject(name);
     }
 
     private void addTask(String project, String description) {
-        List<Task> projectTasks = tasks.get(project);
-        if (projectTasks == null) {
+        if (!taskService.addTask(project, description)) {
             out.printf("Could not find a project with the name \"%s\".", project);
             out.println();
-            return;
         }
-        projectTasks.add(new Task(nextId(), description, false));
+
     }
 
     private void check(String idString) {
-        setDone(idString, true);
+        if (!taskService.check(idString)) {
+            out.printf("Could not find a task with an ID of %s.", idString);
+            out.println();
+        }
     }
 
     private void uncheck(String idString) {
-        setDone(idString, false);
-    }
-
-    private void setDone(String idString, boolean done) {
-        getTask(idString).ifPresentOrElse(task -> task.setDone(done),
-                () -> {
-                    out.printf("Could not find a task with an ID of %s.", idString);
-                    out.println();
-                });
-    }
-
-    private Optional<Task> getTask(String idString) {
-        int id = Integer.parseInt(idString);
-        for (Map.Entry<String, List<Task>> project : tasks.entrySet()) {
-            for (Task task : project.getValue()) {
-                if (task.getId() == id) {
-                    return Optional.of(task);
-                }
-            }
+        if (!taskService.uncheck(idString)) {
+            out.printf("Could not find a task with an ID of %s.", idString);
+            out.println();
         }
-        return Optional.empty();
     }
 
     private void help() {
@@ -235,7 +201,9 @@ public final class TaskList implements Runnable {
         out.println();
     }
 
-    private long nextId() {
-        return ++lastId;
+    private String taskViewString(TaskView taskView) {
+        return String.format(
+                "[%c] %d: %s%n", (taskView.done() ? 'x' : ' '), taskView.id(), taskView.description()
+        );
     }
 }
