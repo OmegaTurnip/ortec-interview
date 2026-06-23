@@ -1,17 +1,35 @@
 package com.ortecfinance.tasklist;
 
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import com.ortecfinance.tasklist.dto.TaskView;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 @RestController
-@RequestMapping("/tasks")
 public class TaskController {
 
-    @GetMapping
-    public List<String> getTasks() {
-        return Arrays.asList("Task 1", "Task 2", "Task 3");
+    private final TaskService taskService;
+
+    public TaskController(TaskService taskService) {
+        this.taskService = taskService;
+    }
+
+    @GetMapping("/projects")
+    public ResponseEntity<Map<String, List<TaskView>>> getProjects() {
+        return ResponseEntity.ok(taskService.show());
+    }
+
+    @PostMapping("/projects")
+    public ResponseEntity<Void> addProject(@RequestBody String project) {
+        if (taskService.addProject(project)) {
+            return ResponseEntity.status(HttpStatus.CREATED).build();
+        } else {
+            return ResponseEntity.status(HttpStatus.CONFLICT).build();
+        }
+
     }
 }
