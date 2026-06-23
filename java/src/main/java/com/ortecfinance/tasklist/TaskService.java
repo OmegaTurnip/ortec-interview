@@ -6,7 +6,6 @@ import org.springframework.stereotype.Service;
 
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.format.DateTimeFormatter;
 import java.util.*;
 import java.util.stream.Collectors;
 
@@ -15,8 +14,6 @@ public class TaskService {
     private final Map<String, List<Task>> tasks = new LinkedHashMap<>();
     private long lastId = 0;
     private final Clock clock;
-    private static final DateTimeFormatter DATE_FORMAT =
-            DateTimeFormatter.ofPattern("dd-MM-yyyy");
 
     public TaskService(Clock clock) {
         this.clock = clock;
@@ -79,8 +76,8 @@ public class TaskService {
         }
         return Optional.empty();
     }
-    public void addProject(String name) {
-        tasks.put(name, new ArrayList<Task>());
+    public boolean addProject(String name) {
+        return tasks.putIfAbsent(name, new ArrayList<>()) == null;
     }
 
     public DeadlineByProject viewByDeadline() {
